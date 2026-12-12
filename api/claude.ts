@@ -1,5 +1,5 @@
 // Vercel Function: POST /api/claude (REQ-LLM-08). Same handler as the
-// Netlify Function and the Vite dev middleware.
+// Vite dev middleware.
 // Set ANTHROPIC_API_KEY in Vercel → Project → Settings → Environment Variables.
 // The .js extension is required: Vercel runs this file as native ESM
 // ("type": "module"), which does not resolve extensionless imports.

@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 **DataTerrain (Chat2Viz)** — An LLM-powered interface for exploring Seoul's urban environmental sensor data. Users chat with Claude (Opus 5.5) to navigate an interactive map (DeckGL + Mapbox) and visualize S-DoT sensor data (temperature, humidity, noise) fetched from Supabase.
 
-Live demo: https://seoul-data-terrain.netlify.app/
+Live demo: https://chat2viz-seoul.vercel.app/ (Vercel project `chat2viz-seoul`, functions in `icn1`; pushes to `main` deploy to production)
 
 ## Commands
 
@@ -21,7 +21,7 @@ No test framework or linter is configured. TypeScript strict mode (`noUnusedLoca
 ### Data Flow
 
 ```
-User chat input → POST /api/claude (server/claudeCommand.ts; Netlify Function in prod,
+User chat input → POST /api/claude (server/claudeCommand.ts; Vercel Function in prod,
                   Vite middleware in dev) → Claude claude-opus-5-5, structured JSON output
   → applyMapView() starts flyTo; bounds come from the target view (no fixed delay)
   → drawStore shapes (if any) replace the screen area as the query area
@@ -43,7 +43,7 @@ Requirements and decisions: `docs/feature-requests/FR-001-map-data-and-drawing.k
 ### Key Modules
 
 - `server/claudeCommand.ts` — Claude call (`@anthropic-ai/sdk`, server only): system prompt, JSON schema (`reply`, `mapView`, `dateQuery`, `sensorQuery`, `drawAction`, `draw`), effort `low`, server-side fallback, Korean error messages. Keep the schema in step with `src/types/command.ts`
-- `netlify/functions/claude.ts` — Netlify Function at `/api/claude`; `api/claude.ts` is the same for Vercel (`vercel.json`, maxDuration 60 s); `vite.config.ts` serves the same handler in dev
+- `api/claude.ts` — Vercel Function at `/api/claude` (`vercel.json`, maxDuration 60 s); `vite.config.ts` serves the same handler in dev. Relative imports reachable from `api/` need a `.js` extension: Vercel runs them as native ESM (`"type": "module"`). `netlify/functions/claude.ts` is legacy, to be removed
 - `src/utils/claude.ts` — browser `requestCommand()`: `fetch("/api/claude")`, no key
 - `src/config/sensorRanges.json` — valid value limits and fixed color-scale limits; also read by the pipeline
 - `pipeline/build_environment_tables.py` — rebuilds hourly/daily/monthly tables (restores AM/PM from row order); SQL in `supabase/migrations/`
@@ -68,11 +68,11 @@ App renders Landing (welcome screen) and Dashboard side-by-side (no router). Das
 
 Requires `.env` (`VITE_`-prefixed keys are exposed to the browser):
 
-- `ANTHROPIC_API_KEY` — Claude API key, server only (no `VITE_` prefix, never in the bundle). Locally read by `vite.config.ts`; in production set it in Netlify environment variables
+- `ANTHROPIC_API_KEY` — Claude API key, server only (no `VITE_` prefix, never in the bundle). Locally read by `vite.config.ts`; in production it is set in the Vercel project's environment variables, together with the three `VITE_` keys below
 - `VITE_SUPABASE_URL` — Supabase project URL
 - `VITE_SUPABASE_KEY` — Supabase anonymous key
 - `VITE_MAPBOX_TOKEN` — Mapbox public token (`pk.*`) for the base map; keep it out of the source (GitHub push protection blocks it)
 
 ## Tech Stack
 
-React 18 + TypeScript + Vite, styled-components for CSS-in-JS, DeckGL/Mapbox/Three.js for visualization, Zustand + Recoil for state, Anthropic SDK for chat, Supabase for data persistence. Deployed on Netlify.
+React 18 + TypeScript + Vite, styled-components for CSS-in-JS, DeckGL/Mapbox/Three.js for visualization, Zustand + Recoil for state, Anthropic SDK for chat, Supabase for data persistence. Deployed on Vercel.

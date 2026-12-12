@@ -3,7 +3,7 @@ import { defineConfig, loadEnv, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 
 // In `npm run dev`, serve POST /api/claude from the Vite server with the same
-// handler the Netlify Function uses, so the key stays out of the browser
+// handler the Vercel Function uses, so the key stays out of the browser
 // locally too. The key comes from ANTHROPIC_API_KEY in .env (no VITE_ prefix).
 function claudeDevApi(apiKey: string | undefined): Plugin {
   return {

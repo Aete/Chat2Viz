@@ -1,5 +1,5 @@
 // Browser side of the Claude call. The request goes to /api/claude
-// (Netlify Function in production, Vite middleware in dev); no API key here.
+// (Vercel Function in production, Vite middleware in dev); no API key here.
 import type { ChatTurn, CommandResult } from "../types/command";
 
 export async function requestCommand(

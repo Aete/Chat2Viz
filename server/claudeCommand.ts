@@ -1,5 +1,5 @@
-// Server-side Claude call (REQ-LLM-08). Runs in the Netlify Function
-// (netlify/functions/claude.ts) and in the Vite dev server (vite.config.ts).
+// Server-side Claude call (REQ-LLM-08). Runs in the Vercel Function
+// (api/claude.ts) and in the Vite dev server (vite.config.ts).
 // The API key never reaches the browser.
 import Anthropic from "@anthropic-ai/sdk";
 import type { ChatTurn, Command, CommandResult } from "../src/types/command";
