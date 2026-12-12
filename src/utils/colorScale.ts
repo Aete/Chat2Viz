@@ -62,7 +62,8 @@ export function colorFor(
   return colorAt(type, domainPosition(value, domain));
 }
 
-// The same scale sampled evenly, as a lookup table for the heatmap image.
+// The same scale sampled evenly, for HeatmapLayer's colorRange. Its color
+// texture is linearly sampled, so 6 stops would shift the ends against the legend.
 export const colorRamp = (type: SensorType, steps = 256): RGB[] =>
   Array.from({ length: steps }, (_, i) => colorAt(type, i / (steps - 1)));
 

@@ -3,8 +3,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import DeckGL from "@deck.gl/react";
 import {
-  BitmapLayer,
   GeoJsonLayer,
+  HeatmapLayer,
   MapViewState,
   PickingInfo,
   ScatterplotLayer,
@@ -15,12 +15,17 @@ import { useUIStore } from "../../store/uiStore";
 import useSensorValueStore, { type SensorValue } from "../../store/sensorValueStore";
 import useDrawStore from "../../store/drawStore";
 import { SENSOR_RANGES } from "../../config/sensorRanges";
-import { colorFor, colorRamp, defaultDomain, hexToRgb } from "../../utils/colorScale";
-import { buildValueGrid, paintValueGrid } from "../../utils/valueSurface";
+import {
+  colorFor,
+  colorRamp,
+  defaultDomain,
+  domainPosition,
+  hexToRgb,
+} from "../../utils/colorScale";
 import { shapeToRing } from "../../utils/geo";
 import { boundsAfterMove } from "../../utils/mapCommands";
 import { runSensorQuery } from "../../utils/sensorQuery";
-import type { DrawShape } from "../../types/command";
+import type { DrawShape, SensorType } from "../../types/command";
 import Legend from "./Legend";
 import Map, { MapRef } from "react-map-gl/mapbox";
 import "mapbox-gl/dist/mapbox-gl.css";
@@ -133,6 +138,38 @@ const Notice = styled.p`
   text-align: center;
 `;
 
+// Heatmap kernel radius on the ground; converted to pixels for the current
+// zoom because HeatmapLayer takes pixels only. Its Gaussian has sigma ~0.17 of
+// this radius (~500 m), about the spacing of S-DoT sensors. MEAN is exact only
+// where the kernel sum is >= 1: within ~0.26 of the radius (~800 m) of a lone
+// sensor, and joined across areas where sensors are close.
+const HEATMAP_RADIUS_M = 3000;
+
+// HeatmapLayer MEAN divides by the kernel sum only where that sum is above 1,
+// so around each sensor the weight falls off and would be colored as a low
+// value. Values are therefore passed in the band [WEIGHT_FLOOR, 1]: an
+// averaged weight is always >= WEIGHT_FLOOR, and the falling edge drops
+// below it, where the color range is transparent. Only a thin ring (kernel
+// sum 0.9..1) can still show a value lower than measured.
+const WEIGHT_FLOOR = 0.9;
+const RAMP_STEPS = 256;
+// The color texture is sampled linearly: a few texels of the first color
+// below the floor keep values at the range minimum fully opaque.
+const FLOOR_PAD = 8;
+type RGBA = [number, number, number, number];
+const heatmapColorRange = (type: SensorType): RGBA[] => {
+  const ramp = colorRamp(type, RAMP_STEPS).map(([r, g, b]) => [r, g, b, 255] as RGBA);
+  const below = Math.round((RAMP_STEPS * WEIGHT_FLOOR) / (1 - WEIGHT_FLOOR));
+  return [
+    ...Array.from({ length: below - FLOOR_PAD }, (): RGBA => [0, 0, 0, 0]),
+    ...Array.from({ length: FLOOR_PAD }, () => ramp[0]),
+    ...ramp,
+  ];
+};
+
+const metersPerPixel = (zoom: number, latitude: number) =>
+  (156543.03392 * Math.cos((latitude * Math.PI) / 180)) / 2 ** zoom;
+
 const escapeHtml = (s: string) =>
   s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
@@ -244,24 +281,30 @@ const Viz: React.FC = () => {
 
   const hasValues = Boolean(sensorType && domain && points.length);
 
-  // Heatmap of the mean value near each place, not of sensor density
-  // (see utils/valueSurface.ts). The grid depends only on the values; a new
-  // min/max only repaints it.
-  const valueGrid = useMemo(() => buildValueGrid(points), [points]);
-  const heatmapImage = useMemo(
-    () =>
-      valueGrid && sensorType && domain
-        ? paintValueGrid(valueGrid, colorRamp(sensorType), domain)
-        : null,
-    [valueGrid, sensorType, domain?.[0], domain?.[1]]
+  // deck.gl HeatmapLayer, MEAN aggregation (an average, not sensor density).
+  // Its shader colors [0, colorDomain[1]] (not [min, max] as documented), so
+  // values go in as WEIGHT_FLOOR + position in the domain * (1 - WEIGHT_FLOOR).
+  const heatmapColors = useMemo(
+    () => (sensorType ? heatmapColorRange(sensorType) : []),
+    [sensorType]
   );
   const heatmapLayer =
-    hasValues && valueGrid && heatmapImage
-      ? new BitmapLayer({
+    hasValues && sensorType && domain
+      ? new HeatmapLayer<SensorValue>({
           id: "sensor-heatmap",
-          image: heatmapImage,
-          bounds: valueGrid.bounds,
+          data: points,
+          getPosition: (d) => [d.lon, d.lat],
+          getWeight: (d) =>
+            WEIGHT_FLOOR + (1 - WEIGHT_FLOOR) * domainPosition(d.value, domain),
+          aggregation: "MEAN",
+          colorDomain: [WEIGHT_FLOOR, 1],
+          colorRange: heatmapColors,
+          radiusPixels: Math.min(
+            100, // the layer's maximum
+            Math.max(8, HEATMAP_RADIUS_M / metersPerPixel(viewState.zoom, viewState.latitude))
+          ),
           opacity: 0.8,
+          updateTriggers: { getWeight: [domain[0], domain[1]] },
         })
       : null;
 

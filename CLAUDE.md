@@ -32,14 +32,19 @@ User chat input → POST /api/claude (server/claudeCommand.ts; Vercel Function i
   → buildSensorValues() drops sensors with coverage < MIN_COVERAGE (0.75, share of
     days in the range with data; hours under a day) and values outside
     src/config/sensorRanges.json
-  → Viz draws a HeatmapLayer (MEAN of values, not density) + small dots per
-    sensor with tooltip + Legend (min/max editable, default = fixed range)
+  → Viz draws a deck.gl HeatmapLayer (aggregation MEAN, not density) + small
+    dots per sensor with tooltip + Legend (min/max editable, default = fixed range)
 ```
 
 Moving the map by hand does not requery: a "이 화면에서 다시 계산" button
 reruns the last query (`lastQuery` in `sensorValueStore`) for the current view.
-HeatmapLayer colors only `[0, max]` and drops weights <= 0, so values are mapped
-to 0..1 over the domain before they are passed as weights (see `Viz.tsx`).
+HeatmapLayer (checked in 9.1.11 and 9.4.2 shaders, unlike its docs) colors
+`[0, colorDomain[1]]`, drops weights <= 0, and in MEAN mode divides by the
+kernel sum only where that sum is above 1, so the edge of each sensor would
+show a falsely low value. `Viz.tsx` therefore passes values as weights in
+[0.9, 1] (`WEIGHT_FLOOR`) with a color range that is transparent below 0.9:
+averaged areas get the exact mean, falling edges disappear. Radius 3 km on the
+ground (Gaussian sigma ~0.17 of it), capped at the layer's 100 px.
 
 A new chat message aborts the previous request (AbortController). Assistant turns
 keep the raw JSON command in `raw`; that JSON, not the display text, is sent back as history.
