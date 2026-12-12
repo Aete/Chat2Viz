@@ -1,19 +1,12 @@
 import styled from "styled-components";
 
 const DescriptionText = styled.p`
-  margin: 0 0 15px 0;
-  font-size: 20px;
-  line-height: 1.6;
+  ${({ theme }) => theme.type.heading03}
   font-weight: 300;
-  color: #ccc;
-
-  @media screen and (max-width: 1280px) {
-    font-size: 18px;
-  }
+  color: ${({ theme }) => theme.color.textSecondary};
 
   @media screen and (max-width: 768px) {
-    font-size: 14px;
-    margin: 0 0 5px 0;
+    ${({ theme }) => theme.type.body01}
   }
 `;
 

@@ -1,30 +1,26 @@
 import styled from "styled-components";
 
+// User message: right-aligned, on layer-02.
 const RowUserContainer = styled.div`
-  box-sizing: border-box;
-  display: flex;
-  width: 100%;
-  max-width: 300px;
-  min-height: 40px;
-  padding: 0 10px;
-  border: 1px solid #2979ff;
-  border-radius: 20px;
-  flex-direction: row;
-  align-items: center;
-  justify-content: flex-start;
-  margin-bottom: 20px;
+  align-self: flex-end;
+  max-width: 85%;
+  padding: ${({ theme }) => `${theme.spacing.s04} ${theme.spacing.s05}`};
+  margin-bottom: ${({ theme }) => theme.spacing.s05};
+  background-color: ${({ theme }) => theme.color.layer02};
 `;
 
 const ChatText = styled.p`
-  color: #2979ff;
-  font-family: "Roboto", sans-serif;
-  font-size: 20px;
+  ${({ theme }) => theme.type.body01}
+  color: ${({ theme }) => theme.color.textPrimary};
+  white-space: pre-wrap;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 `;
 
 export default function RowUser({ message }: { message: string }) {
   return (
     <RowUserContainer>
-      <ChatText>{message}</ChatText>;
+      <ChatText>{message}</ChatText>
     </RowUserContainer>
   );
 }

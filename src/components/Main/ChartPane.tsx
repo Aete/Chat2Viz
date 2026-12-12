@@ -1,56 +1,61 @@
 import styled from "styled-components";
-import { useUIStore } from "../../store";
+import { useUIStore } from "../../store/uiStore";
 
+// Right-hand rail for charts, toggled from the map (see Viz ChartToggleButton).
 const PaneContainer = styled.aside`
-  position: sticky;
-  top: 0;
-  width: 400px;
-  height: 100vh;
+  width: ${({ theme }) => theme.layout.chatWidth};
+  height: 100%;
   flex-shrink: 0;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  padding: 16px 20px;
-  border-left: 1px solid #222;
-  background-color: #0a0a0a;
-  color: #fff;
+  background-color: ${({ theme }) => theme.color.layer01};
+  border-left: 1px solid ${({ theme }) => theme.color.borderSubtle01};
+  color: ${({ theme }) => theme.color.textPrimary};
+  font-family: ${({ theme }) => theme.fontFamily.sans};
 
   @media (max-width: 960px) {
-    position: relative;
     width: 100%;
     height: auto;
     min-height: 50vh;
     border-left: none;
-    border-top: 1px solid #222;
+    border-top: 1px solid ${({ theme }) => theme.color.borderSubtle01};
   }
 `;
 
-const PaneHeader = styled.div`
+const PaneHeader = styled.header`
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 16px;
+  height: ${({ theme }) => theme.layout.controlHeightLg};
+  padding-left: ${({ theme }) => theme.spacing.s05};
+  border-bottom: 1px solid ${({ theme }) => theme.color.borderSubtle01};
 `;
 
 const PaneTitle = styled.h2`
   margin: 0;
-  font-size: 18px;
-  font-weight: 500;
+  ${({ theme }) => theme.type.headingCompact02}
 `;
 
 const CloseButton = styled.button`
-  width: 28px;
-  height: 28px;
+  width: ${({ theme }) => theme.layout.controlHeightLg};
+  height: ${({ theme }) => theme.layout.controlHeightLg};
   border: none;
-  border-radius: 50%;
+  border-radius: 0;
   background: transparent;
-  color: #aaa;
-  font-size: 18px;
+  color: ${({ theme }) => theme.color.iconSecondary};
+  font-size: 20px;
+  line-height: 1;
   cursor: pointer;
 
   &:hover {
-    background: #222;
-    color: #fff;
+    background-color: ${({ theme }) => theme.color.layerHover01};
+    color: ${({ theme }) => theme.color.iconPrimary};
+  }
+
+  &:focus-visible {
+    outline: 2px solid ${({ theme }) => theme.color.focus};
+    outline-offset: -2px;
   }
 `;
 
@@ -60,7 +65,8 @@ const PaneBody = styled.div`
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: ${({ theme }) => theme.spacing.s05};
+  padding: ${({ theme }) => theme.spacing.s05};
 `;
 
 const Placeholder = styled.div`
@@ -68,19 +74,18 @@ const Placeholder = styled.div`
   display: flex;
   align-items: center;
   justify-content: center;
-  border: 1px dashed #333;
-  border-radius: 8px;
-  color: #666;
-  font-size: 14px;
+  border: 1px dashed ${({ theme }) => theme.color.borderStrong01};
+  color: ${({ theme }) => theme.color.textHelper};
+  ${({ theme }) => theme.type.helperText01}
 `;
 
 export default function ChartPane() {
   const setChartPaneOpen = useUIStore((s) => s.setChartPaneOpen);
 
   return (
-    <PaneContainer>
+    <PaneContainer aria-label="그래프">
       <PaneHeader>
-        <PaneTitle>Charts</PaneTitle>
+        <PaneTitle>그래프</PaneTitle>
         <CloseButton
           aria-label="그래프 패널 닫기"
           onClick={() => setChartPaneOpen(false)}
@@ -89,7 +94,7 @@ export default function ChartPane() {
         </CloseButton>
       </PaneHeader>
       <PaneBody>
-        {/* TODO: 센서/환경 데이터 그래프를 여기에 렌더링 */}
+        {/* TODO: 센서/환경 데이터 그래프를 여기에 렌더링 (DESIGN.md 데이터 시각화 규칙 참고) */}
         <Placeholder>그래프가 여기에 표시됩니다</Placeholder>
       </PaneBody>
     </PaneContainer>
