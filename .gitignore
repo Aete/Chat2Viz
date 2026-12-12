@@ -32,3 +32,8 @@ dist-ssr
 
 
 pipeline/raw_data
+# Pipeline output (large, rebuilt by pipeline/build_environment_tables.py)
+pipeline/output/
+
+# Python virtual environment
+.venv/
