@@ -37,3 +37,6 @@ pipeline/output/
 
 # Python virtual environment
 .venv/
+
+# Vercel CLI project link
+.vercel/

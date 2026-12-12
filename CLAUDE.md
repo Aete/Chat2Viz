@@ -43,7 +43,7 @@ Requirements and decisions: `docs/feature-requests/FR-001-map-data-and-drawing.k
 ### Key Modules
 
 - `server/claudeCommand.ts` — Claude call (`@anthropic-ai/sdk`, server only): system prompt, JSON schema (`reply`, `mapView`, `dateQuery`, `sensorQuery`, `drawAction`, `draw`), effort `low`, server-side fallback, Korean error messages. Keep the schema in step with `src/types/command.ts`
-- `netlify/functions/claude.ts` — Netlify Function at `/api/claude`; `vite.config.ts` serves the same handler in dev
+- `netlify/functions/claude.ts` — Netlify Function at `/api/claude`; `api/claude.ts` is the same for Vercel (`vercel.json`, maxDuration 60 s); `vite.config.ts` serves the same handler in dev
 - `src/utils/claude.ts` — browser `requestCommand()`: `fetch("/api/claude")`, no key
 - `src/config/sensorRanges.json` — valid value limits and fixed color-scale limits; also read by the pipeline
 - `pipeline/build_environment_tables.py` — rebuilds hourly/daily/monthly tables (restores AM/PM from row order); SQL in `supabase/migrations/`
@@ -71,6 +71,7 @@ Requires `.env` (`VITE_`-prefixed keys are exposed to the browser):
 - `ANTHROPIC_API_KEY` — Claude API key, server only (no `VITE_` prefix, never in the bundle). Locally read by `vite.config.ts`; in production set it in Netlify environment variables
 - `VITE_SUPABASE_URL` — Supabase project URL
 - `VITE_SUPABASE_KEY` — Supabase anonymous key
+- `VITE_MAPBOX_TOKEN` — Mapbox public token (`pk.*`) for the base map; keep it out of the source (GitHub push protection blocks it)
 
 ## Tech Stack
 
