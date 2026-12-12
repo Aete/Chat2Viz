@@ -1,5 +1,6 @@
 // Store exports
 export { useMapStore } from "./mapStore";
+export { useUIStore } from "./uiStore";
 export { default as useSensorStore } from "./sensorStore";
 
 // Re-export types

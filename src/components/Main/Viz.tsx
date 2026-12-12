@@ -1,10 +1,10 @@
 import styled from "styled-components";
-import { useCallback, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 
 import DeckGL from "@deck.gl/react";
 import { GeoJsonLayer, MapViewState } from "deck.gl";
-import { useMapStore } from "../../store";
-import Map from "react-map-gl/mapbox";
+import { useMapStore, useUIStore } from "../../store";
+import Map, { MapRef } from "react-map-gl/mapbox";
 import "mapbox-gl/dist/mapbox-gl.css";
 
 // types
@@ -15,8 +15,9 @@ import seoulBoundary from "../../utils/data/seoul_simplified.json";
 
 const Container = styled.div`
   position: sticky;
-  width: 50%;
-  min-height: 100vh;
+  flex: 1;
+  min-width: 0;
+  height: 100vh;
   top: 0;
   right: 0;
 
@@ -24,7 +25,27 @@ const Container = styled.div`
   overscroll-behavior: contain;
 
   @media (max-width: 960px) {
+    position: relative;
+    flex: none;
     width: 100%;
+  }
+`;
+
+const ChartToggleButton = styled.button<{ $active: boolean }>`
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  z-index: 10;
+  padding: 8px 14px;
+  border: 1px solid ${({ $active }) => ($active ? "#2979ff" : "#444")};
+  border-radius: 20px;
+  background: ${({ $active }) => ($active ? "#2979ff" : "rgba(0, 0, 0, 0.7)")};
+  color: #fff;
+  font-size: 14px;
+  cursor: pointer;
+
+  &:hover {
+    border-color: #2979ff;
   }
 `;
 
@@ -39,6 +60,24 @@ const Viz: React.FC = () => {
   }, []);
 
   const { viewState, setViewState, setViewport } = useMapStore();
+  const isChartPaneOpen = useUIStore((s) => s.isChartPaneOpen);
+  const toggleChartPane = useUIStore((s) => s.toggleChartPane);
+  const mapRef = useRef<MapRef>(null);
+
+  const resizeObserverRef = useRef<ResizeObserver | null>(null);
+
+  // DeckGL 안의 mapbox는 컨테이너 너비 변화(그래프 pane 토글 등)를 따라가지 못해서
+  // mapbox 컨테이너를 직접 관찰하다가 크기가 바뀌면 resize 해준다.
+  const handleMapLoad = useCallback(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    resizeObserverRef.current?.disconnect();
+    const observer = new ResizeObserver(() => map.resize());
+    observer.observe(map.getContainer());
+    resizeObserverRef.current = observer;
+  }, []);
+
+  useEffect(() => () => resizeObserverRef.current?.disconnect(), []);
 
   const SeoulGeoJsonLayer = new GeoJsonLayer({
     id: "seoul-geojson",
@@ -75,12 +114,19 @@ const Viz: React.FC = () => {
         }}
       >
         <Map
-          mapboxAccessToken={
-            "pk.eyJ1Ijoic2doYW4iLCJhIjoiY2szamxqbjZnMGtmbTNjbXZzamh4cng3dSJ9.GGv4GVVoZ811d6PKi54PrA"
-          }
+          ref={mapRef}
+          onLoad={handleMapLoad}
+          mapboxAccessToken={import.meta.env.VITE_MAPBOX_TOKEN}
           mapStyle={MAP_STYLE}
         />
       </DeckGL>
+      <ChartToggleButton
+        $active={isChartPaneOpen}
+        aria-pressed={isChartPaneOpen}
+        onClick={toggleChartPane}
+      >
+        {isChartPaneOpen ? "그래프 닫기" : "그래프 열기"}
+      </ChartToggleButton>
     </Container>
   );
 };
