@@ -3,6 +3,5 @@ export { supabase } from "./supabase";
 export type { EnvironmentData, Sensor } from "./supabase";
 
 // 기존 유틸리티들
-export { getChatCompletionMapView } from "./openai";
-export { executeMapCommand } from "./mapCommands";
-export type { MapCommand } from "./mapCommands";
+export { requestCommand } from "./claude";
+export { applyMapView, boundsAfterMove } from "./mapCommands";

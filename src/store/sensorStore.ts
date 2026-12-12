@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import sensorData from "../utils/data/s_dot_coord.json";
-import { supabase } from "../utils/supabase"; // Import Supabase client
+import { supabase } from "../utils/supabase";
+import type { SensorAvgRow } from "./sensorValueStore";
 
 // S-DoT sensor data type definition
 export interface SensorData {
@@ -42,9 +43,13 @@ interface SensorStoreState {
     sensorIds: string[],
     startTime: string,
     endTime: string,
-    parameter: string
-  ) => Promise<SensorData | null>;
+    parameter: string,
+    signal?: AbortSignal
+  ) => Promise<SensorAvgRow[] | null>;
 }
+
+const LEGACY_RPC = "environment_avg_by_sensors";
+let rpcName = "sensor_avg_by_period";
 
 const useSensorStore = create<SensorStoreState>((set, get) => {
   // Re-initialize data function (for manual refresh)
@@ -132,23 +137,37 @@ const useSensorStore = create<SensorStoreState>((set, get) => {
       sensorIds: string[],
       startTime: string,
       endTime: string,
-      parameter: string
+      parameter: string,
+      signal?: AbortSignal
     ) => {
       try {
-        console.log('test', sensorIds, startTime, endTime, parameter);
-        const { data, error } = await supabase.rpc("environment_avg_by_sensors", {
+        const args = {
           p_sensor_serials: sensorIds,
           p_start: startTime,
           p_end: endTime,
           p_value: parameter,
-        });
+        };
+        const call = (fn: string) => {
+          const query = supabase.rpc(fn, args);
+          // REQ-FLOW-02: a newer message cancels this request.
+          return signal ? query.abortSignal(signal) : query;
+        };
 
+        // New RPC (pre-aggregated tables, supabase/migrations/20261204_*.sql).
+        // Until it is deployed PostgREST answers PGRST202 and we use the old one.
+        let { data, error } = await call(rpcName);
+        if (error?.code === "PGRST202" && rpcName !== LEGACY_RPC) {
+          rpcName = LEGACY_RPC;
+          ({ data, error } = await call(rpcName));
+        }
+
+        if (signal?.aborted) return null;
         if (error) {
           console.error("Error fetching environment averages:", error);
           return null;
         }
 
-        return data;
+        return data as SensorAvgRow[];
       } catch (err) {
         console.error("Unexpected error fetching environment averages:", err);
         return null;

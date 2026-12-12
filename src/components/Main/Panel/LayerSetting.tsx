@@ -10,39 +10,45 @@ const LayerSettingContainer = styled.div`
   box-sizing: border-box;
 
   & h2 {
-    font-size: 16px;
-    font-weight: 500;
-    color: #ccc;
-    border-bottom: 1px solid #ccc;
+    ${({ theme }) => theme.type.headingCompact01}
+    color: ${({ theme }) => theme.color.textPrimary};
+    border-bottom: 1px solid ${({ theme }) => theme.color.borderSubtle01};
     padding-bottom: 8px;
     margin-bottom: 16px;
   }
 `;
 
 const Label = styled.label`
-  margin-bottom: 8px;
-  font-size: 14px;
-  color: #ccc;
+  margin-bottom: ${({ theme }) => theme.spacing.s03};
+  ${({ theme }) => theme.type.label01}
+  color: ${({ theme }) => theme.color.textSecondary};
 `;
 
 const Select = styled.select`
-  padding: 6px 10px;
-  font-size: 14px;
-  border-radius: 4px;
-  border: 1px solid #ccc;
-  background-color: #000;
-  color: #ccc;
-  margin-bottom: 16px;
+  height: ${({ theme }) => theme.layout.controlHeightMd};
+  padding: 0 ${({ theme }) => theme.spacing.s05};
+  ${({ theme }) => theme.type.bodyCompact01}
+  border: none;
+  border-bottom: 1px solid ${({ theme }) => theme.color.borderStrong01};
+  border-radius: 0;
+  background-color: ${({ theme }) => theme.color.field01};
+  color: ${({ theme }) => theme.color.textPrimary};
+  margin-bottom: ${({ theme }) => theme.spacing.s05};
   width: 150px;
+  outline: 2px solid transparent;
+  outline-offset: -2px;
 
-  & option {
-    background-color: #000;
-    color: #ccc;
+  &:hover {
+    background-color: ${({ theme }) => theme.color.fieldHover01};
   }
 
   &:focus {
-    background-color: #000;
-    color: #ccc;
+    outline-color: ${({ theme }) => theme.color.focus};
+  }
+
+  & option {
+    background-color: ${({ theme }) => theme.color.layer01};
+    color: ${({ theme }) => theme.color.textPrimary};
   }
 `;
 

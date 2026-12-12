@@ -1,31 +1,41 @@
 import styled from "styled-components";
 
+// Assistant message: left-aligned, no fill, marked by an interactive-blue rule.
 const RowAIContainer = styled.div`
-  box-sizing: border-box;
-  display: flex;
-  width: 300px;
-  margin-left: auto;
-  min-height: 40px;
-  padding: 0 10px;
-  border: none;
-  border-radius: 20px;
-  background-color: #2979ff;
-  flex-direction: row;
-  align-items: center;
-  justify-content: flex-end;
-  margin-bottom: 20px;
+  align-self: flex-start;
+  max-width: 85%;
+  padding: ${({ theme }) => `${theme.spacing.s02} ${theme.spacing.s05}`};
+  margin-bottom: ${({ theme }) => theme.spacing.s05};
+  border-left: 2px solid ${({ theme }) => theme.color.interactive};
 `;
 
-const ChatText = styled.p`
-  color: #fff;
-  font-family: "Roboto", sans-serif;
-  font-size: 20px;
+const Label = styled.span`
+  display: block;
+  ${({ theme }) => theme.type.label01}
+  color: ${({ theme }) => theme.color.textHelper};
+  margin-bottom: ${({ theme }) => theme.spacing.s02};
 `;
 
-export default function RowAI({ message }: { message: string }) {
+const ChatText = styled.p<{ $pending?: boolean }>`
+  ${({ theme }) => theme.type.body01}
+  color: ${({ theme, $pending }) =>
+    $pending ? theme.color.textHelper : theme.color.textPrimary};
+  white-space: pre-wrap;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+`;
+
+export default function RowAI({
+  message,
+  pending = false,
+}: {
+  message: string;
+  pending?: boolean;
+}) {
   return (
-    <RowAIContainer>
-      <ChatText>{message}</ChatText>
+    <RowAIContainer aria-busy={pending}>
+      <Label>Assistant</Label>
+      <ChatText $pending={pending}>{message}</ChatText>
     </RowAIContainer>
   );
 }
