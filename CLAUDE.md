@@ -24,12 +24,22 @@ No test framework or linter is configured. TypeScript strict mode (`noUnusedLoca
 User chat input → POST /api/claude (server/claudeCommand.ts; Vercel Function in prod,
                   Vite middleware in dev) → Claude claude-opus-5-5, structured JSON output
   → applyMapView() starts flyTo; bounds come from the target view (no fixed delay)
-  → drawStore shapes (if any) replace the screen area as the query area
-  → fetchEnvironmentAvgBySensors() → Supabase RPC sensor_avg_by_period
-    (falls back to environment_avg_by_sensors if the new RPC is not deployed)
-  → buildSensorValues() drops values outside src/config/sensorRanges.json
-  → Viz draws one ScatterplotLayer circle per sensor + Legend + tooltip
+  → runSensorQuery() (src/utils/sensorQuery.ts): every sensor in the screen area;
+    drawStore shapes are only drawn, they do not filter
+  → fetchEnvironmentAvgBySensors() → Supabase RPC sensor_avg_by_period, 500 sensors
+    per call (PostgREST returns at most 1000 rows); falls back to
+    environment_avg_by_sensors if the new RPC is not deployed
+  → buildSensorValues() drops sensors with coverage < MIN_COVERAGE (0.75, share of
+    days in the range with data; hours under a day) and values outside
+    src/config/sensorRanges.json
+  → Viz draws a HeatmapLayer (MEAN of values, not density) + small dots per
+    sensor with tooltip + Legend (min/max editable, default = fixed range)
 ```
+
+Moving the map by hand does not requery: a "이 화면에서 다시 계산" button
+reruns the last query (`lastQuery` in `sensorValueStore`) for the current view.
+HeatmapLayer colors only `[0, max]` and drops weights <= 0, so values are mapped
+to 0..1 over the domain before they are passed as weights (see `Viz.tsx`).
 
 A new chat message aborts the previous request (AbortController). Assistant turns
 keep the raw JSON command in `raw`; that JSON, not the display text, is sent back as history.

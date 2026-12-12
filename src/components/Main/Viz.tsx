@@ -1,8 +1,9 @@
 import styled, { useTheme } from "styled-components";
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import DeckGL from "@deck.gl/react";
 import {
+  BitmapLayer,
   GeoJsonLayer,
   MapViewState,
   PickingInfo,
@@ -14,8 +15,11 @@ import { useUIStore } from "../../store/uiStore";
 import useSensorValueStore, { type SensorValue } from "../../store/sensorValueStore";
 import useDrawStore from "../../store/drawStore";
 import { SENSOR_RANGES } from "../../config/sensorRanges";
-import { colorFor, hexToRgb } from "../../utils/colorScale";
+import { colorFor, colorRamp, defaultDomain, hexToRgb } from "../../utils/colorScale";
+import { buildValueGrid, paintValueGrid } from "../../utils/valueSurface";
 import { shapeToRing } from "../../utils/geo";
+import { boundsAfterMove } from "../../utils/mapCommands";
+import { runSensorQuery } from "../../utils/sensorQuery";
 import type { DrawShape } from "../../types/command";
 import Legend from "./Legend";
 import Map, { MapRef } from "react-map-gl/mapbox";
@@ -80,6 +84,55 @@ const ChartToggleButton = styled.button<{ $active: boolean }>`
   }
 `;
 
+const RecomputeBar = styled.div`
+  position: absolute;
+  top: ${({ theme }) => theme.spacing.s05};
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: ${({ theme }) => theme.spacing.s02};
+`;
+
+const RecomputeButton = styled.button`
+  height: ${({ theme }) => theme.layout.controlHeightMd};
+  padding: 0 ${({ theme }) => theme.spacing.s05};
+  border: none;
+  border-radius: 0;
+  background-color: ${({ theme }) => theme.color.buttonPrimary};
+  color: ${({ theme }) => theme.color.textPrimary};
+  font-family: ${({ theme }) => theme.fontFamily.sans};
+  ${({ theme }) => theme.type.bodyCompact01}
+  cursor: pointer;
+
+  &:hover:not(:disabled) {
+    background-color: ${({ theme }) => theme.color.buttonPrimaryHover};
+  }
+
+  &:disabled {
+    cursor: progress;
+    opacity: 0.7;
+  }
+
+  &:focus-visible {
+    outline: 2px solid ${({ theme }) => theme.color.focus};
+    outline-offset: -2px;
+  }
+`;
+
+const Notice = styled.p`
+  max-width: 360px;
+  padding: ${({ theme }) => `${theme.spacing.s02} ${theme.spacing.s03}`};
+  background-color: ${({ theme }) => theme.color.layer01};
+  border: 1px solid ${({ theme }) => theme.color.borderSubtle01};
+  ${({ theme }) => theme.type.helperText01}
+  color: ${({ theme }) => theme.color.textSecondary};
+  white-space: pre-line;
+  text-align: center;
+`;
+
 const escapeHtml = (s: string) =>
   s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
@@ -95,7 +148,30 @@ const Viz: React.FC = () => {
   }, []);
 
   const { viewState, setViewState, setViewport } = useMapStore();
-  const { points, sensorType, period } = useSensorValueStore();
+  const { points, sensorType, period, domain: chosenDomain, lastQuery, viewChanged } =
+    useSensorValueStore();
+  const domain = sensorType ? chosenDomain ?? defaultDomain(sensorType) : null;
+  const [recomputing, setRecomputing] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => setNotice(null), 4000);
+    return () => clearTimeout(timer);
+  }, [notice]);
+
+  // Same period and data type as the last query, for the area now on screen.
+  const handleRecompute = async () => {
+    if (!lastQuery) return;
+    setRecomputing(true);
+    setNotice(null);
+    try {
+      const message = await runSensorQuery(lastQuery, boundsAfterMove(null));
+      if (message !== null) setNotice(message);
+    } finally {
+      setRecomputing(false);
+    }
+  };
   const shapes = useDrawStore((s) => s.shapes);
   const isChartPaneOpen = useUIStore((s) => s.isChartPaneOpen);
   const toggleChartPane = useUIStore((s) => s.toggleChartPane);
@@ -166,26 +242,51 @@ const Viz: React.FC = () => {
       })
     : null;
 
-  // REQ-VIS-01 (A): one colored circle per sensor, fixed scale.
+  const hasValues = Boolean(sensorType && domain && points.length);
+
+  // Heatmap of the mean value near each place, not of sensor density
+  // (see utils/valueSurface.ts). The grid depends only on the values; a new
+  // min/max only repaints it.
+  const valueGrid = useMemo(() => buildValueGrid(points), [points]);
+  const heatmapImage = useMemo(
+    () =>
+      valueGrid && sensorType && domain
+        ? paintValueGrid(valueGrid, colorRamp(sensorType), domain)
+        : null,
+    [valueGrid, sensorType, domain?.[0], domain?.[1]]
+  );
+  const heatmapLayer =
+    hasValues && valueGrid && heatmapImage
+      ? new BitmapLayer({
+          id: "sensor-heatmap",
+          image: heatmapImage,
+          bounds: valueGrid.bounds,
+          opacity: 0.8,
+        })
+      : null;
+
+  // Small dots mark where the sensors are and carry the tooltip.
   const sensorLayer =
-    sensorType && points.length
+    hasValues && sensorType && domain
       ? new ScatterplotLayer<SensorValue>({
           id: "sensor-values",
           data: points,
           pickable: true,
           getPosition: (d) => [d.lon, d.lat],
-          getFillColor: (d) => colorFor(sensorType, d.value),
+          getFillColor: (d) => colorFor(sensorType, d.value, domain),
           radiusUnits: "pixels",
-          getRadius: 7,
+          getRadius: 3,
           stroked: true,
           getLineColor: hexToRgb(theme.color.background),
           lineWidthUnits: "pixels",
           getLineWidth: 1,
-          updateTriggers: { getFillColor: [sensorType] },
+          updateTriggers: { getFillColor: [sensorType, domain[0], domain[1]] },
         })
       : null;
 
-  const layers = [seoulLayer, drawLayer, sensorLayer, drawLabelLayer].filter(Boolean);
+  const layers = [seoulLayer, heatmapLayer, drawLayer, sensorLayer, drawLabelLayer].filter(
+    Boolean
+  );
 
   // REQ-VIS-04: value, unit, period.
   const getTooltip = ({ object, layer }: PickingInfo) => {
@@ -217,8 +318,14 @@ const Viz: React.FC = () => {
         controller={true}
         layers={layers}
         getTooltip={getTooltip}
-        onViewStateChange={({ viewState }) => {
+        onViewStateChange={({ viewState, interactionState }) => {
           setViewState(viewState as MapViewState);
+          // Only the user's own moves count, not the chat's fly-to.
+          const { isDragging, isPanning, isZooming, isRotating } = interactionState ?? {};
+          if (isDragging || isPanning || isZooming || isRotating) {
+            const s = useSensorValueStore.getState();
+            if (s.lastQuery && !s.viewChanged) s.setViewChanged(true);
+          }
         }}
         onAfterRender={() => {
           // DeckGL 렌더링 후 viewport 정보 업데이트
@@ -244,6 +351,16 @@ const Viz: React.FC = () => {
       >
         {isChartPaneOpen ? "그래프 닫기" : "그래프 열기"}
       </ChartToggleButton>
+      {(viewChanged && lastQuery) || recomputing || notice ? (
+        <RecomputeBar>
+          {((viewChanged && lastQuery) || recomputing) && (
+            <RecomputeButton onClick={handleRecompute} disabled={recomputing}>
+              {recomputing ? "계산 중…" : "이 화면에서 다시 계산"}
+            </RecomputeButton>
+          )}
+          {notice && <Notice role="status">{notice}</Notice>}
+        </RecomputeBar>
+      ) : null}
       <Legend />
 
     </Container>

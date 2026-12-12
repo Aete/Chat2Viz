@@ -4,7 +4,7 @@
 import { SENSOR_RANGES } from "../config/sensorRanges";
 import type { SensorType } from "../types/command";
 
-type RGB = [number, number, number];
+export type RGB = [number, number, number];
 
 export const COLOR_RANGES: Record<SensorType, RGB[]> = {
   temperature: [
@@ -33,11 +33,19 @@ export const COLOR_RANGES: Record<SensorType, RGB[]> = {
   ],
 };
 
-// Values outside the display range take the end colors.
-export function colorFor(type: SensorType, value: number): RGB {
+export type Domain = [number, number];
+
+// Fixed display range by default; the user may narrow it in the legend.
+export const defaultDomain = (type: SensorType): Domain => SENSOR_RANGES[type].display;
+
+// Position of a value in the domain, 0..1. Values outside take the ends.
+export function domainPosition(value: number, [min, max]: Domain): number {
+  if (!(max > min)) return 0.5;
+  return Math.min(1, Math.max(0, (value - min) / (max - min)));
+}
+
+function colorAt(type: SensorType, t: number): RGB {
   const stops = COLOR_RANGES[type];
-  const [min, max] = SENSOR_RANGES[type].display;
-  const t = Math.min(1, Math.max(0, (value - min) / (max - min)));
   const pos = t * (stops.length - 1);
   const i = Math.min(stops.length - 2, Math.floor(pos));
   const f = pos - i;
@@ -45,6 +53,18 @@ export function colorFor(type: SensorType, value: number): RGB {
   const b = stops[i + 1];
   return [0, 1, 2].map((k) => Math.round(a[k] + (b[k] - a[k]) * f)) as RGB;
 }
+
+export function colorFor(
+  type: SensorType,
+  value: number,
+  domain: Domain = defaultDomain(type)
+): RGB {
+  return colorAt(type, domainPosition(value, domain));
+}
+
+// The same scale sampled evenly, as a lookup table for the heatmap image.
+export const colorRamp = (type: SensorType, steps = 256): RGB[] =>
+  Array.from({ length: steps }, (_, i) => colorAt(type, i / (steps - 1)));
 
 export const cssGradient = (type: SensorType): string =>
   `linear-gradient(to right, ${COLOR_RANGES[type]

@@ -5,11 +5,8 @@ import RowAI from "./RowAI";
 import { useEffect, useRef, useState } from "react";
 import { requestCommand } from "../../utils/claude";
 import { applyMapView, boundsAfterMove, type TargetView } from "../../utils/mapCommands";
-import { isInsideBounds, isInsideShape } from "../../utils/geo";
-import { SENSOR_RANGES } from "../../config/sensorRanges";
-import useSensorStore from "../../store/sensorStore";
+import { runSensorQuery } from "../../utils/sensorQuery";
 import useDrawStore from "../../store/drawStore";
-import useSensorValueStore, { buildSensorValues } from "../../store/sensorValueStore";
 import type { ChatTurn, Command, DrawShape } from "../../types/command";
 
 const ChatContainer = styled.aside`
@@ -87,13 +84,6 @@ const normalizeDateTimeInput = (value?: string | null): string | null => {
   return `${withSeconds}Z`;
 };
 
-// 을/를 by the last syllable's final consonant (온도를, 소음을).
-const withObjectParticle = (word: string): string => {
-  const code = word.charCodeAt(word.length - 1) - 0xac00;
-  const hasFinal = code >= 0 && code <= 11171 && code % 28 !== 0;
-  return `${word}${hasFinal ? "을" : "를"}`;
-};
-
 // REQ-LLM-07: user text + the assistant's earlier JSON commands.
 // Only answered exchanges and the newest message are sent. A message that was
 // cancelled by a newer one, or that ended in an error, is left out; otherwise
@@ -133,53 +123,27 @@ const applyDraw = (command: Command): DrawShape[] => {
 async function runCommand(command: Command, signal: AbortSignal): Promise<string | null> {
   let target: TargetView | null = null;
   if (command.mapView) target = applyMapView(command.mapView);
-  const shapes = applyDraw(command);
+  applyDraw(command);
 
   const type = command.sensorQuery?.value;
   const start = normalizeDateTimeInput(command.dateQuery?.startDateTime);
   const end = normalizeDateTimeInput(command.dateQuery?.endDateTime);
   if (!type || !start || !end) return ""; // nothing to query; the reply says what is missing
 
-  // REQ-FLOW-03 / REQ-DRAW-04: drawn shapes win over the screen area.
-  const { sensors, fetchEnvironmentAvgBySensors, setFilteredSensors } =
-    useSensorStore.getState();
-  const bounds = boundsAfterMove(target);
-  const inArea = shapes.length
-    ? sensors.filter((s) => shapes.some((shape) => isInsideShape(s, shape)))
-    : sensors.filter((s) => isInsideBounds(s, bounds));
-  setFilteredSensors(bounds);
-
-  const areaName = shapes.length ? "그린 영역" : "화면 영역";
-  if (inArea.length === 0) return `${areaName} 안에 센서가 없습니다.`;
-
-  const rows = await fetchEnvironmentAvgBySensors(
-    inArea.map((s) => s.serial),
-    start,
-    end,
-    type,
+  // Every sensor in the screen area after the move; shapes do not filter.
+  return runSensorQuery(
+    {
+      type,
+      start,
+      end,
+      period: {
+        start: command.dateQuery!.startDateTime,
+        end: command.dateQuery!.endDateTime,
+      },
+    },
+    boundsAfterMove(target),
     signal
   );
-  if (signal.aborted) return null;
-  if (!rows) return "데이터를 불러오지 못했습니다. 기간이 길면 시간이 초과될 수 있습니다.";
-
-  const { points, removed } = buildSensorValues(rows, inArea, type);
-  const valueStore = useSensorValueStore.getState();
-  if (points.length === 0) {
-    valueStore.clear();
-    return removed
-      ? `표시할 값이 없습니다. 센서 ${removed}개의 값이 모두 유효 범위를 벗어났습니다.`
-      : "이 기간에는 데이터가 없습니다.";
-  }
-
-  valueStore.setValues(points, type, {
-    start: command.dateQuery!.startDateTime,
-    end: command.dateQuery!.endDateTime,
-  });
-  const { label } = SENSOR_RANGES[type];
-  const removedText = removed
-    ? `\n오류 값으로 보이는 센서 ${removed}개는 제외했습니다.`
-    : "";
-  return `${areaName}의 센서 ${points.length}개에서 평균 ${withObjectParticle(label)} 표시했습니다.${removedText}`;
 }
 
 export default function Chat() {

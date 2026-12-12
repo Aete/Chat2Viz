@@ -22,7 +22,7 @@ Fields:
   One hour → hourly (end = start + 1 hour). One day → daily (00:00 to next day 00:00). A week → weekly. A month → monthly. A year → yearly.
   Time words: 오전 → 09:00, 오후 → 14:00, 저녁 → 18:00, 밤 → 22:00, unless the user gives an exact time.
 - sensorQuery: which data, or null. 온도 → temperature, 습도 → humidity, 소음 → noise.
-- drawAction and draw: shapes that mark an area of interest. The app then queries only the sensors inside the shapes.
+- drawAction and draw: shapes that mark an area of interest on the map. They are only shown; the app always queries every sensor on screen.
   Draw only when the user asks for an area such as "반경 1km", "이 구역", "한강변을 따라".
   "replace" = the shapes in draw replace the old shapes. "clear" = the user asks to remove the shapes (draw = []). "keep" = do not change the shapes (draw = []).
   circle: center and radiusMeters, points = []. polygon: at least 3 points in order, center = rough centroid, radiusMeters = 0.

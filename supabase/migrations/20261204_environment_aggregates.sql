@@ -49,7 +49,10 @@ create policy "public read" on public.environment_monthly for select using (true
 --   range longer than 7 days                     -> daily table (rounded to whole days)
 --   otherwise                                    -> hourly table
 -- Averages are weighted by the sample count n.
-create or replace function public.sensor_avg_by_period(
+-- Dropped first so this file can run again after 20261212 changed the
+-- return type (load_environment_tables.py --migrate runs every file).
+drop function if exists public.sensor_avg_by_period(text[], timestamptz, timestamptz, text);
+create function public.sensor_avg_by_period(
   p_sensor_serials text[],
   p_start timestamptz,
   p_end   timestamptz,

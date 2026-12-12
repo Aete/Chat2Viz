@@ -1,5 +1,10 @@
 # FR-001: Map Data Display, Map Drawing, and LLM Change
 
+> **Note (2026-12-12):** This English draft is not updated. The decisions and
+> later changes (value heatmap, adjustable color range, data coverage filter,
+> drawn shapes do not filter, Vercel) are in
+> [`FR-001-map-data-and-drawing.ko.md`](FR-001-map-data-and-drawing.ko.md).
+
 - Status: DRAFT (for review by the project owner)
 - Date: 2026-12-04
 - Language: ASD-STE100 (Simplified Technical English)

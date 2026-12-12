@@ -50,6 +50,7 @@ interface SensorStoreState {
 
 const LEGACY_RPC = "environment_avg_by_sensors";
 let rpcName = "sensor_avg_by_period";
+const RPC_CHUNK = 500; // sensors per RPC call, below PostgREST's 1000-row limit
 
 const useSensorStore = create<SensorStoreState>((set, get) => {
   // Re-initialize data function (for manual refresh)
@@ -141,33 +142,43 @@ const useSensorStore = create<SensorStoreState>((set, get) => {
       signal?: AbortSignal
     ) => {
       try {
-        const args = {
-          p_sensor_serials: sensorIds,
-          p_start: startTime,
-          p_end: endTime,
-          p_value: parameter,
-        };
-        const call = (fn: string) => {
-          const query = supabase.rpc(fn, args);
+        const call = (fn: string, serials: string[]) => {
+          const query = supabase.rpc(fn, {
+            p_sensor_serials: serials,
+            p_start: startTime,
+            p_end: endTime,
+            p_value: parameter,
+          });
           // REQ-FLOW-02: a newer message cancels this request.
           return signal ? query.abortSignal(signal) : query;
         };
 
-        // New RPC (pre-aggregated tables, supabase/migrations/20261204_*.sql).
-        // Until it is deployed PostgREST answers PGRST202 and we use the old one.
-        let { data, error } = await call(rpcName);
-        if (error?.code === "PGRST202" && rpcName !== LEGACY_RPC) {
-          rpcName = LEGACY_RPC;
-          ({ data, error } = await call(rpcName));
+        // PostgREST returns at most 1000 rows per call (max-rows), and Seoul
+        // has more sensors than that, so ask in chunks.
+        const chunks: string[][] = [];
+        for (let i = 0; i < sensorIds.length; i += RPC_CHUNK) {
+          chunks.push(sensorIds.slice(i, i + RPC_CHUNK));
         }
 
+        // New RPC (pre-aggregated tables, supabase/migrations/20261204_*.sql).
+        // Until it is deployed PostgREST answers PGRST202 and we use the old one.
+        const probe = await call(rpcName, chunks[0] ?? []);
+        let first = probe;
+        if (probe.error?.code === "PGRST202" && rpcName !== LEGACY_RPC) {
+          rpcName = LEGACY_RPC;
+          first = await call(rpcName, chunks[0] ?? []);
+        }
+        const rest = await Promise.all(chunks.slice(1).map((c) => call(rpcName, c)));
+
         if (signal?.aborted) return null;
-        if (error) {
-          console.error("Error fetching environment averages:", error);
+        const results = [first, ...rest];
+        const failed = results.find((r) => r.error);
+        if (failed) {
+          console.error("Error fetching environment averages:", failed.error);
           return null;
         }
 
-        return data as SensorAvgRow[];
+        return results.flatMap((r) => (r.data ?? []) as SensorAvgRow[]);
       } catch (err) {
         console.error("Unexpected error fetching environment averages:", err);
         return null;
