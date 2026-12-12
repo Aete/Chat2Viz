@@ -1,5 +1,4 @@
 import styled from "styled-components";
-import { bgColor } from "../../../utils/colors";
 import { LayerOneState, LayerTwoState } from "../../../atoms";
 import { useRecoilState } from "recoil";
 import LayerSetting from "./LayerSetting";
@@ -11,12 +10,8 @@ const PanelContainer = styled.div`
   display: flex;
   flex-direction: row;
   justify-content: flex-end;
-  background-color: ${bgColor};
+  background-color: ${({ theme }) => theme.color.background};
   position: relative;
-
-  font-family: "Roboto", sans-serif;
-  font-optical-sizing: auto;
-  font-style: normal;
 
   @media (max-width: 960px) {
     width: 100vw;
@@ -35,7 +30,7 @@ const LeftPanel = styled.div`
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  background-color: white;
+  background-color: ${({ theme }) => theme.color.layer01};
 `;
 
 const RightPanel = styled.div`

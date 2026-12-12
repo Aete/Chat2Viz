@@ -1,0 +1,6 @@
+{
+  "_comment": "REQ-DATA-03: one place for value limits. 'valid' = values outside are sensor errors and are removed (inclusive). 'display' = fixed color-scale limits, the same in every area (REQ-VIS-02). The pipeline reads this file too.",
+  "temperature": { "label": "온도", "unit": "°C", "valid": [-30, 45], "display": [-10, 35] },
+  "humidity": { "label": "습도", "unit": "%", "valid": [0, 100], "display": [0, 100] },
+  "noise": { "label": "소음", "unit": "dB", "valid": [20, 130], "display": [30, 90] }
+}
