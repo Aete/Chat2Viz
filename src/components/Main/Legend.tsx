@@ -1,11 +1,15 @@
 // REQ-VIS-03: data type, unit, min/max of the color scale, period.
-// The min/max start at the fixed range in sensorRanges.json; the user can
-// narrow them to see small differences (e.g. a year of temperature).
+// The range follows the values on the map (5–95 %) by default, so small
+// differences such as a year of temperature are visible. "고정 범위" switches to
+// the fixed range in sensorRanges.json; typing min/max keeps that range.
 import styled from "styled-components";
 import { useEffect, useState } from "react";
 import { SENSOR_RANGES } from "../../config/sensorRanges";
-import { cssGradient, defaultDomain, type Domain } from "../../utils/colorScale";
-import useSensorValueStore from "../../store/sensorValueStore";
+import { heatmapGradient, type Domain } from "../../utils/colorScale";
+import useSensorValueStore, {
+  resolveDomain,
+  type DomainMode,
+} from "../../store/sensorValueStore";
 
 const Box = styled.div`
   position: absolute;
@@ -88,19 +92,16 @@ const TextButton = styled.button`
   }
 `;
 
-const round = (v: number) => Math.round(v * 10) / 10;
-
-// Value at quantile q (0..1) of sorted values, linear between neighbors.
-const quantile = (sorted: number[], q: number) => {
-  const pos = (sorted.length - 1) * q;
-  const i = Math.floor(pos);
-  const next = sorted[Math.min(i + 1, sorted.length - 1)];
-  return sorted[i] + (next - sorted[i]) * (pos - i);
+const MODE_TEXT: Record<DomainMode, string> = {
+  auto: "색 범위: 이 화면 값의 5–95 %",
+  fixed: "색 범위: 고정 (모든 지역 같은 색)",
+  custom: "색 범위: 직접 입력",
 };
 
 export default function Legend() {
-  const { points, sensorType, period, domain: chosen, setDomain } = useSensorValueStore();
-  const domain: Domain | null = sensorType ? chosen ?? defaultDomain(sensorType) : null;
+  const state = useSensorValueStore();
+  const { points, sensorType, period, domainMode, setDomainMode, setCustomDomain } = state;
+  const domain: Domain | null = resolveDomain(state);
 
   // Text in the two inputs; applied on Enter or blur.
   const [draft, setDraft] = useState<[string, string]>(["", ""]);
@@ -115,7 +116,7 @@ export default function Legend() {
     const min = Number(draft[0]);
     const max = Number(draft[1]);
     if (draft[0].trim() && draft[1].trim() && Number.isFinite(min) && Number.isFinite(max) && min < max) {
-      setDomain([min, max]);
+      if (min !== domain[0] || max !== domain[1]) setCustomDomain([min, max]);
     } else {
       setDraft([String(domain[0]), String(domain[1])]); // invalid: put the old values back
     }
@@ -123,11 +124,6 @@ export default function Legend() {
   const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "Enter") apply();
   };
-
-  // Fit to the middle 90% so a few faulty sensors do not set the range.
-  const sorted = points.map((p) => p.value).sort((a, b) => a - b);
-  const dataMin = round(quantile(sorted, 0.05));
-  const dataMax = round(quantile(sorted, 0.95));
 
   return (
     <Box role="group" aria-label={`${label} 범례`}>
@@ -139,7 +135,7 @@ export default function Legend() {
           {period.start} – {period.end} · 센서 {points.length}개
         </Meta>
       )}
-      <Bar $gradient={cssGradient(sensorType)} />
+      <Bar $gradient={heatmapGradient()} />
       <Ticks>
         <NumberInput
           type="number"
@@ -160,19 +156,21 @@ export default function Legend() {
           onKeyDown={onKeyDown}
         />
       </Ticks>
-      <Meta>
-        이 화면 값(5–95%): {dataMin} – {dataMax} {unit}
-      </Meta>
+      <Meta>{MODE_TEXT[domainMode]}</Meta>
       <Actions>
         <TextButton
           type="button"
-          disabled={dataMin >= dataMax}
-          onClick={() => setDomain([dataMin, dataMax])}
+          disabled={domainMode === "auto"}
+          onClick={() => setDomainMode("auto")}
         >
           값 범위에 맞추기
         </TextButton>
-        <TextButton type="button" disabled={chosen === null} onClick={() => setDomain(null)}>
-          기본값
+        <TextButton
+          type="button"
+          disabled={domainMode === "fixed"}
+          onClick={() => setDomainMode("fixed")}
+        >
+          고정 범위
         </TextButton>
       </Actions>
     </Box>

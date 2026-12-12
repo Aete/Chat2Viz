@@ -12,20 +12,18 @@ import {
 } from "deck.gl";
 import { useMapStore } from "../../store/mapStore";
 import { useUIStore } from "../../store/uiStore";
-import useSensorValueStore, { type SensorValue } from "../../store/sensorValueStore";
+import useSensorValueStore, {
+  resolveDomain,
+  type SensorValue,
+} from "../../store/sensorValueStore";
 import useDrawStore from "../../store/drawStore";
 import { SENSOR_RANGES } from "../../config/sensorRanges";
-import {
-  colorFor,
-  colorRamp,
-  defaultDomain,
-  domainPosition,
-  hexToRgb,
-} from "../../utils/colorScale";
+import { domainPosition, heatmapColorAt, hexToRgb } from "../../utils/colorScale";
+import { buildContours } from "../../utils/contourField";
 import { shapeToRing } from "../../utils/geo";
 import { boundsAfterMove } from "../../utils/mapCommands";
 import { runSensorQuery } from "../../utils/sensorQuery";
-import type { DrawShape, SensorType } from "../../types/command";
+import type { DrawShape } from "../../types/command";
 import Legend from "./Legend";
 import Map, { MapRef } from "react-map-gl/mapbox";
 import "mapbox-gl/dist/mapbox-gl.css";
@@ -77,6 +75,40 @@ const ChartToggleButton = styled.button<{ $active: boolean }>`
   transition: background-color
     ${({ theme }) =>
       `${theme.motion.durationFast02} ${theme.motion.easeStandardProductive}`};
+
+  &:hover {
+    background-color: ${({ theme, $active }) =>
+      $active ? theme.color.buttonPrimaryHover : theme.color.layerHover01};
+  }
+
+  &:focus-visible {
+    outline: 2px solid ${({ theme }) => theme.color.focus};
+    outline-offset: -2px;
+  }
+`;
+
+// Links between the heatmap ("/") and the contour test view ("/contour").
+// Plain links: each view is its own page load.
+const ModeSwitch = styled.nav`
+  position: absolute;
+  top: ${({ theme }) => theme.spacing.s05};
+  left: ${({ theme }) => theme.spacing.s05};
+  z-index: 10;
+  display: flex;
+  border: 1px solid ${({ theme }) => theme.color.borderSubtle01};
+`;
+
+const ModeLink = styled.a<{ $active: boolean }>`
+  display: flex;
+  align-items: center;
+  height: ${({ theme }) => theme.layout.controlHeightMd};
+  padding: 0 ${({ theme }) => theme.spacing.s05};
+  background-color: ${({ theme, $active }) =>
+    $active ? theme.color.buttonPrimary : theme.color.layer01};
+  color: ${({ theme }) => theme.color.textPrimary};
+  font-family: ${({ theme }) => theme.fontFamily.sans};
+  ${({ theme }) => theme.type.bodyCompact01}
+  text-decoration: none;
 
   &:hover {
     background-color: ${({ theme, $active }) =>
@@ -144,28 +176,18 @@ const Notice = styled.p`
 // where the kernel sum is >= 1: within ~0.26 of the radius (~800 m) of a lone
 // sensor, and joined across areas where sensors are close.
 const HEATMAP_RADIUS_M = 3000;
+// The docs give 100 px as the maximum (checked only in deck.gl debug mode).
+// Above it the radius still works; it is drawn as a GPU point sprite, so it
+// is kept well under common point-size limits. With 100 px the heatmap broke
+// into separate circles from about zoom 14.
+const MAX_RADIUS_PX = 300;
 
-// HeatmapLayer MEAN divides by the kernel sum only where that sum is above 1,
-// so around each sensor the weight falls off and would be colored as a low
-// value. Values are therefore passed in the band [WEIGHT_FLOOR, 1]: an
-// averaged weight is always >= WEIGHT_FLOOR, and the falling edge drops
-// below it, where the color range is transparent. Only a thin ring (kernel
-// sum 0.9..1) can still show a value lower than measured.
-const WEIGHT_FLOOR = 0.9;
-const RAMP_STEPS = 256;
-// The color texture is sampled linearly: a few texels of the first color
-// below the floor keep values at the range minimum fully opaque.
-const FLOOR_PAD = 8;
-type RGBA = [number, number, number, number];
-const heatmapColorRange = (type: SensorType): RGBA[] => {
-  const ramp = colorRamp(type, RAMP_STEPS).map(([r, g, b]) => [r, g, b, 255] as RGBA);
-  const below = Math.round((RAMP_STEPS * WEIGHT_FLOOR) / (1 - WEIGHT_FLOOR));
-  return [
-    ...Array.from({ length: below - FLOOR_PAD }, (): RGBA => [0, 0, 0, 0]),
-    ...Array.from({ length: FLOOR_PAD }, () => ramp[0]),
-    ...ramp,
-  ];
-};
+// Smallest weight: MEAN drops weights <= 0, so values at the bottom of the
+// range are passed just above zero.
+const MIN_WEIGHT = 0.001;
+// Below this zoom the sensor dots are hidden: hundreds of dots over the
+// heatmap read as texture, not data.
+const SENSOR_DOTS_MIN_ZOOM = 13;
 
 const metersPerPixel = (zoom: number, latitude: number) =>
   (156543.03392 * Math.cos((latitude * Math.PI) / 180)) / 2 ** zoom;
@@ -173,7 +195,10 @@ const metersPerPixel = (zoom: number, latitude: number) =>
 const escapeHtml = (s: string) =>
   s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
-const Viz: React.FC = () => {
+// "/" draws the heatmap; "/contour" draws isotherm bands (test view).
+export type VizMode = "heatmap" | "contour";
+
+const Viz: React.FC<{ mode?: VizMode }> = ({ mode = "heatmap" }) => {
   const deckRef = useRef<any>(null);
   const theme = useTheme();
 
@@ -185,9 +210,12 @@ const Viz: React.FC = () => {
   }, []);
 
   const { viewState, setViewState, setViewport } = useMapStore();
-  const { points, sensorType, period, domain: chosenDomain, lastQuery, viewChanged } =
-    useSensorValueStore();
-  const domain = sensorType ? chosenDomain ?? defaultDomain(sensorType) : null;
+  const valueState = useSensorValueStore();
+  const { points, sensorType, period, lastQuery, viewChanged } = valueState;
+  const domain = useMemo(
+    () => resolveDomain(valueState),
+    [points, sensorType, valueState.domainMode, valueState.customDomain]
+  );
   const [recomputing, setRecomputing] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -281,26 +309,23 @@ const Viz: React.FC = () => {
 
   const hasValues = Boolean(sensorType && domain && points.length);
 
-  // deck.gl HeatmapLayer, MEAN aggregation (an average, not sensor density).
-  // Its shader colors [0, colorDomain[1]] (not [min, max] as documented), so
-  // values go in as WEIGHT_FLOOR + position in the domain * (1 - WEIGHT_FLOOR).
-  const heatmapColors = useMemo(
-    () => (sensorType ? heatmapColorRange(sensorType) : []),
-    [sensorType]
-  );
+  // deck.gl HeatmapLayer, MEAN aggregation (an average, not sensor density),
+  // used as is. Its shader colors [0, colorDomain[1]] (not [min, max] as
+  // documented) and drops weights <= 0, so each value goes in as its position
+  // in the domain (0..1). Known: MEAN divides by the kernel sum only where it
+  // is above 1, so the edge around sensors shows a lower value. The colors
+  // are the layer's default (YlOrRd); the legend shows the same.
   const heatmapLayer =
-    hasValues && sensorType && domain
+    mode === "heatmap" && hasValues && sensorType && domain
       ? new HeatmapLayer<SensorValue>({
           id: "sensor-heatmap",
           data: points,
           getPosition: (d) => [d.lon, d.lat],
-          getWeight: (d) =>
-            WEIGHT_FLOOR + (1 - WEIGHT_FLOOR) * domainPosition(d.value, domain),
+          getWeight: (d) => Math.max(MIN_WEIGHT, domainPosition(d.value, domain)),
           aggregation: "MEAN",
-          colorDomain: [WEIGHT_FLOOR, 1],
-          colorRange: heatmapColors,
+          colorDomain: [MIN_WEIGHT, 1],
           radiusPixels: Math.min(
-            100, // the layer's maximum
+            MAX_RADIUS_PX,
             Math.max(8, HEATMAP_RADIUS_M / metersPerPixel(viewState.zoom, viewState.latitude))
           ),
           opacity: 0.8,
@@ -308,26 +333,53 @@ const Viz: React.FC = () => {
         })
       : null;
 
-  // Small dots mark where the sensors are and carry the tooltip.
+  // /contour: filled isotherm bands (see utils/contourField.ts). Each band is
+  // "value >= its level", drawn low to high, colored at the middle of the band.
+  const contourBands = useMemo(
+    () => (mode === "contour" && domain ? buildContours(points, domain) : []),
+    [mode, points, domain?.[0], domain?.[1]]
+  );
+  const contourLayer =
+    mode === "contour" && contourBands.length && domain
+      ? new GeoJsonLayer({
+          id: "sensor-contours",
+          data: contourBands.map((band, i) => {
+            const next = contourBands[i + 1]?.t ?? 1;
+            return { ...band.feature, properties: { ...band.feature.properties, tMid: (band.t + next) / 2 } };
+          }),
+          filled: true,
+          stroked: true,
+          getFillColor: (f: any) => [...heatmapColorAt(f.properties.tMid), 240],
+          getLineColor: [...hexToRgb(theme.color.background), 140],
+          lineWidthUnits: "pixels",
+          getLineWidth: 1,
+        })
+      : null;
+
+  // Sensor locations, only when zoomed in: plain faint dots that do not
+  // compete with the heatmap colors. They carry the tooltip (value, period).
   const sensorLayer =
-    hasValues && sensorType && domain
+    hasValues && viewState.zoom >= SENSOR_DOTS_MIN_ZOOM
       ? new ScatterplotLayer<SensorValue>({
           id: "sensor-values",
           data: points,
           pickable: true,
           getPosition: (d) => [d.lon, d.lat],
-          getFillColor: (d) => colorFor(sensorType, d.value, domain),
+          getFillColor: [...hexToRgb(theme.color.textPrimary), 150],
           radiusUnits: "pixels",
-          getRadius: 3,
-          stroked: true,
-          getLineColor: hexToRgb(theme.color.background),
-          lineWidthUnits: "pixels",
-          getLineWidth: 1,
-          updateTriggers: { getFillColor: [sensorType, domain[0], domain[1]] },
+          getRadius: 2.5,
+          stroked: false,
         })
       : null;
 
-  const layers = [seoulLayer, heatmapLayer, drawLayer, sensorLayer, drawLabelLayer].filter(
+  const layers = [
+    seoulLayer,
+    heatmapLayer,
+    contourLayer,
+    drawLayer,
+    sensorLayer,
+    drawLabelLayer,
+  ].filter(
     Boolean
   );
 
@@ -394,6 +446,14 @@ const Viz: React.FC = () => {
       >
         {isChartPaneOpen ? "그래프 닫기" : "그래프 열기"}
       </ChartToggleButton>
+      <ModeSwitch aria-label="지도 표현 방식">
+        <ModeLink href="/" $active={mode === "heatmap"} aria-current={mode === "heatmap" ? "page" : undefined}>
+          히트맵
+        </ModeLink>
+        <ModeLink href="/contour" $active={mode === "contour"} aria-current={mode === "contour" ? "page" : undefined}>
+          등온선
+        </ModeLink>
+      </ModeSwitch>
       {(viewChanged && lastQuery) || recomputing || notice ? (
         <RecomputeBar>
           {((viewChanged && lastQuery) || recomputing) && (

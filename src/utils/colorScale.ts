@@ -67,6 +67,40 @@ export function colorFor(
 export const colorRamp = (type: SensorType, steps = 256): RGB[] =>
   Array.from({ length: steps }, (_, i) => colorAt(type, i / (steps - 1)));
 
+// deck.gl HeatmapLayer's default colorRange (ColorBrewer YlOrRd, 6 classes),
+// copied from @deck.gl/aggregation-layers common/utils/color-utils for the legend.
+export const HEATMAP_DEFAULT_COLORS: RGB[] = [
+  [255, 255, 178],
+  [254, 217, 118],
+  [254, 178, 76],
+  [253, 141, 60],
+  [240, 59, 32],
+  [189, 0, 38],
+];
+
+// Legend gradient that matches the heatmap: the layer samples its 6-texel
+// color texture linearly, so each color sits at its texel center and the
+// first and last colors hold to the ends.
+export const heatmapGradient = (): string => {
+  const n = HEATMAP_DEFAULT_COLORS.length;
+  const stops = HEATMAP_DEFAULT_COLORS.map(
+    ([r, g, b], i) => `rgb(${r}, ${g}, ${b}) ${(((i + 0.5) / n) * 100).toFixed(2)}%`
+  );
+  return `linear-gradient(to right, ${stops.join(", ")})`;
+};
+
+// Color at t (0..1) on that same legend gradient, for other layers that must
+// match it (the contour view).
+export function heatmapColorAt(t: number): RGB {
+  const n = HEATMAP_DEFAULT_COLORS.length;
+  const pos = Math.min(n - 1, Math.max(0, t * n - 0.5));
+  const i = Math.min(n - 2, Math.floor(pos));
+  const f = pos - i;
+  const a = HEATMAP_DEFAULT_COLORS[i];
+  const b = HEATMAP_DEFAULT_COLORS[i + 1];
+  return [0, 1, 2].map((k) => Math.round(a[k] + (b[k] - a[k]) * f)) as RGB;
+}
+
 export const cssGradient = (type: SensorType): string =>
   `linear-gradient(to right, ${COLOR_RANGES[type]
     .map(([r, g, b]) => `rgb(${r}, ${g}, ${b})`)

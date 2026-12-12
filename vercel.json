@@ -5,5 +5,6 @@
   "outputDirectory": "dist",
   "functions": {
     "api/claude.ts": { "maxDuration": 60 }
-  }
+  },
+  "rewrites": [{ "source": "/contour", "destination": "/index.html" }]
 }

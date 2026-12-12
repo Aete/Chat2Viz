@@ -38,13 +38,15 @@ User chat input → POST /api/claude (server/claudeCommand.ts; Vercel Function i
 
 Moving the map by hand does not requery: a "이 화면에서 다시 계산" button
 reruns the last query (`lastQuery` in `sensorValueStore`) for the current view.
-HeatmapLayer (checked in 9.1.11 and 9.4.2 shaders, unlike its docs) colors
-`[0, colorDomain[1]]`, drops weights <= 0, and in MEAN mode divides by the
-kernel sum only where that sum is above 1, so the edge of each sensor would
-show a falsely low value. `Viz.tsx` therefore passes values as weights in
-[0.9, 1] (`WEIGHT_FLOOR`) with a color range that is transparent below 0.9:
-averaged areas get the exact mean, falling edges disappear. Radius 3 km on the
-ground (Gaussian sigma ~0.17 of it), capped at the layer's 100 px.
+HeatmapLayer is used as is, with its default colors (YlOrRd; the legend uses
+`heatmapGradient()`). Its shader (9.1.11 and 9.4.2, unlike its docs) colors
+`[0, colorDomain[1]]` and drops weights <= 0, so values go in as their 0..1
+position in the domain. Accepted: in MEAN mode it divides by the kernel sum
+only where that sum is above 1, so the glow at the edge shows a lower value.
+Radius 3 km on the ground (Gaussian sigma ~0.17 of it), at most 300 px (the
+documented 100 px max is only checked in debug mode). Color range: 5–95 % of
+the values by default (`domainMode` in `sensorValueStore`); sensor dots only
+from zoom 13.
 
 A new chat message aborts the previous request (AbortController). Assistant turns
 keep the raw JSON command in `raw`; that JSON, not the display text, is sent back as history.
@@ -67,6 +69,16 @@ Requirements and decisions: `docs/feature-requests/FR-001-map-data-and-drawing.k
 - `src/utils/helper.ts` — D3 scales (color via YlOrRd, height) and Seoul Mercator projection
 - `src/Terrain/` — THREE.js mesh generation and custom DeckGL layer (experimental)
 - `pipeline/` — Python/Jupyter notebooks for data preprocessing (sensor metadata, hex grids, environment data)
+
+### Contour test view (`/contour`)
+
+No router: `App.tsx` reads `location.pathname`; `/contour` renders the same
+app with `Viz mode="contour"` (vercel.json rewrites it to index.html). After
+code137-5/urban-flow: values are IDW-interpolated (ε 800 m) onto a ~150 m grid
+in the browser, cells over 1.5 km from any sensor stay empty, and `d3.contours`
+cuts filled bands at `d3.ticks` over the color domain (`src/utils/contourField.ts`).
+urban-flow itself preprocesses offline and draws a 3D contour terrain with a
+custom shader; that part is not ported.
 
 ### Component Layout
 

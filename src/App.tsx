@@ -1,6 +1,7 @@
 import styled from "styled-components";
 import Dashboard from "./components/Main/Dashboard";
 import Landing from "./components/Landing/Landing";
+import type { VizMode } from "./components/Main/Viz";
 
 const AppContainer = styled.div`
   width: 100%;
@@ -11,11 +12,16 @@ const AppContainer = styled.div`
   background-color: ${({ theme }) => theme.color.background};
 `;
 
+// No router: "/contour" is the same app with the contour test view
+// (vercel.json rewrites it to index.html).
+const vizMode: VizMode =
+  window.location.pathname.replace(/\/+$/, "") === "/contour" ? "contour" : "heatmap";
+
 export default function App() {
   return (
     <AppContainer>
       <Landing />
-      <Dashboard />
+      <Dashboard vizMode={vizMode} />
     </AppContainer>
   );
 }

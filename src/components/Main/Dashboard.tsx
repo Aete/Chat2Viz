@@ -1,5 +1,5 @@
 import styled from "styled-components";
-import Viz from "./Viz";
+import Viz, { type VizMode } from "./Viz";
 import Chat from "../Chat/Chat";
 import ChartPane from "./ChartPane";
 import { useUIStore } from "../../store/uiStore";
@@ -19,13 +19,13 @@ const DashboardContainer = styled.div`
   }
 `;
 
-const Dashboard = () => {
+const Dashboard = ({ vizMode = "heatmap" }: { vizMode?: VizMode }) => {
   const isChartPaneOpen = useUIStore((s) => s.isChartPaneOpen);
 
   return (
     <DashboardContainer>
       <Chat />
-      <Viz />
+      <Viz mode={vizMode} />
       {isChartPaneOpen && <ChartPane />}
     </DashboardContainer>
   );
